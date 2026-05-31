@@ -1,0 +1,16 @@
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+.tools/
+demo-data/
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+*.log
+demo-runner-output*.txt
+demo-runner-only.txt
+maven-demo-output.txt
+mvn-version.txt
