@@ -30,7 +30,7 @@ public class ExcelDiffController {
     public ResponseEntity<byte[]> compare(
             @RequestParam("fileA") MultipartFile fileA,
             @RequestParam("fileB") MultipartFile fileB,
-            @RequestParam("primaryKeyColumn") String primaryKeyColumn,
+            @RequestParam(value = "primaryKeyColumn", required = false) String primaryKeyColumn,
             @RequestParam(value = "headerRowIndex", defaultValue = "0") int headerRowIndex,
             @RequestParam(value = "dataStartRowIndex", defaultValue = "1") int dataStartRowIndex,
             @RequestParam(value = "sheetIndex", defaultValue = "0") int sheetIndex,

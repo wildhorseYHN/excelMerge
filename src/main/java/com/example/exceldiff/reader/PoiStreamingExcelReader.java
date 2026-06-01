@@ -78,14 +78,14 @@ public class PoiStreamingExcelReader implements ExcelReader {
         Sheet sheet = workbook.getSheetAt(config.getSheetIndex());
         List<String> headers = CellValueUtils.readHeaderRow(sheet, config.getHeaderRowIndex());
         config.setColumnHeaders(headers);
-        if (config.getPrimaryKeyColumn() != null) {
+        if (hasPrimaryKeyColumn(config)) {
             config.setPrimaryKeyColumnIndex(CellValueUtils.resolveColumnIndex(headers, config.getPrimaryKeyColumn()));
         }
     }
 
     private void readInBatchesInternal(InputStream inputStream, CompareConfig config,
                                        Consumer<Map<String, RowData>> batchConsumer) throws IOException {
-        if (config.getPrimaryKeyColumnIndex() < 0 && config.getPrimaryKeyColumn() != null) {
+        if (config.getPrimaryKeyColumnIndex() < 0 && hasPrimaryKeyColumn(config)) {
             byte[] bytes = toByteArray(inputStream);
             try (InputStream headerStream = new java.io.ByteArrayInputStream(bytes)) {
                 resolveHeaders(headerStream, config);
@@ -176,12 +176,21 @@ public class PoiStreamingExcelReader implements ExcelReader {
             if (currentRow == null) {
                 return;
             }
-            CellData keyCell = currentRow.getCell(config.getPrimaryKeyColumnIndex());
-            if (keyCell == null || CellValueUtils.formatValue(keyCell.getValue()).isEmpty()) {
+            if (currentRow.getCells().isEmpty()) {
                 currentRow = null;
                 return;
             }
-            String primaryKey = CellValueUtils.normalizePrimaryKey(keyCell.getValue());
+            String primaryKey;
+            if (config.getPrimaryKeyColumnIndex() >= 0) {
+                CellData keyCell = currentRow.getCell(config.getPrimaryKeyColumnIndex());
+                if (keyCell == null || CellValueUtils.formatValue(keyCell.getValue()).isEmpty()) {
+                    currentRow = null;
+                    return;
+                }
+                primaryKey = CellValueUtils.normalizePrimaryKey(keyCell.getValue());
+            } else {
+                primaryKey = String.valueOf(rowNum + 1);
+            }
             currentRow.setPrimaryKey(primaryKey);
             currentBatch.put(primaryKey, currentRow);
             processedInBatch++;
@@ -317,10 +326,18 @@ public class PoiStreamingExcelReader implements ExcelReader {
             String formula = (cell != null && cell.getCellType() == CellType.FORMULA) ? cell.getCellFormula() : null;
             rowData.putCell(new CellData(col, columnName, value, type, formula));
         }
-        CellData keyCell = rowData.getCell(config.getPrimaryKeyColumnIndex());
-        if (keyCell != null) {
-            rowData.setPrimaryKey(CellValueUtils.normalizePrimaryKey(keyCell.getValue()));
+        if (config.getPrimaryKeyColumnIndex() >= 0) {
+            CellData keyCell = rowData.getCell(config.getPrimaryKeyColumnIndex());
+            if (keyCell != null) {
+                rowData.setPrimaryKey(CellValueUtils.normalizePrimaryKey(keyCell.getValue()));
+            }
+        } else {
+            rowData.setPrimaryKey(String.valueOf(rowIndex + 1));
         }
         return rowData;
+    }
+
+    private boolean hasPrimaryKeyColumn(CompareConfig config) {
+        return config.getPrimaryKeyColumn() != null && !config.getPrimaryKeyColumn().trim().isEmpty();
     }
 }

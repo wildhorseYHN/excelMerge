@@ -65,14 +65,32 @@ public class ExcelMerger {
 
     private void appendAddedRows(Sheet sheet, Workbook workbook, DiffResult diffResult, int startRow) {
         int rowIndex = startRow;
+        Row templateRow = findTemplateRow(sheet, diffResult.getConfig());
         for (RowData added : diffResult.getAddedRows()) {
             Row row = sheet.createRow(rowIndex++);
+            if (templateRow != null) {
+                row.setHeight(templateRow.getHeight());
+            }
             for (CellDataLike cellData : toCellEntries(added)) {
                 Cell cell = row.createCell(cellData.columnIndex);
                 CellValueUtils.writeCellValue(cell, cellData.value);
-                styleUtils.applyHighlight(cell, workbook, null, StyleUtils.HighlightType.ADDED);
+                CellStyle original = null;
+                if (templateRow != null && templateRow.getCell(cellData.columnIndex) != null) {
+                    original = templateRow.getCell(cellData.columnIndex).getCellStyle();
+                }
+                styleUtils.applyHighlight(cell, workbook, original, StyleUtils.HighlightType.ADDED);
             }
         }
+    }
+
+    private Row findTemplateRow(Sheet sheet, CompareConfig config) {
+        for (int rowIndex = Math.max(config.getDataStartRowIndex(), sheet.getLastRowNum()); rowIndex >= config.getDataStartRowIndex(); rowIndex--) {
+            Row row = sheet.getRow(rowIndex);
+            if (row != null && row.getLastCellNum() > 0) {
+                return row;
+            }
+        }
+        return sheet.getRow(config.getHeaderRowIndex());
     }
 
     private void highlightEntireRow(Row row, Workbook workbook, StyleUtils.HighlightType type) {

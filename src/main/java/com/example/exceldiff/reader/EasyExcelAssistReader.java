@@ -56,7 +56,7 @@ public class EasyExcelAssistReader {
                     headers.add(headMap.getOrDefault(i, ""));
                 }
                 config.setColumnHeaders(headers);
-                if (config.getPrimaryKeyColumn() != null) {
+                if (hasPrimaryKeyColumn(config)) {
                     config.setPrimaryKeyColumnIndex(
                             CellValueUtils.resolveColumnIndex(headers, config.getPrimaryKeyColumn()));
                 }
@@ -105,10 +105,18 @@ public class EasyExcelAssistReader {
             }
             rowData.putCell(new CellData(columnIndex, columnName, value, type, null));
         }
-        CellData keyCell = rowData.getCell(config.getPrimaryKeyColumnIndex());
-        if (keyCell != null) {
-            rowData.setPrimaryKey(CellValueUtils.normalizePrimaryKey(keyCell.getValue()));
+        if (config.getPrimaryKeyColumnIndex() >= 0) {
+            CellData keyCell = rowData.getCell(config.getPrimaryKeyColumnIndex());
+            if (keyCell != null) {
+                rowData.setPrimaryKey(CellValueUtils.normalizePrimaryKey(keyCell.getValue()));
+            }
+        } else {
+            rowData.setPrimaryKey(String.valueOf(rowIndex + 1));
         }
         return rowData;
+    }
+
+    private boolean hasPrimaryKeyColumn(CompareConfig config) {
+        return config.getPrimaryKeyColumn() != null && !config.getPrimaryKeyColumn().trim().isEmpty();
     }
 }

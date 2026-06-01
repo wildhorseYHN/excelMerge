@@ -12,8 +12,11 @@ public class CompareConfig {
 
     private String primaryKeyColumn;
     private int headerRowIndex = 0;
+    private Integer rightHeaderRowIndex;
     private int dataStartRowIndex = 1;
+    private Integer rightDataStartRowIndex;
     private int sheetIndex = 0;
+    private Integer rightSheetIndex;
     private boolean useEasyExcelRead = false;
     private Set<String> ignoreFields = new HashSet<>();
     private int primaryKeyColumnIndex = -1;
@@ -35,6 +38,18 @@ public class CompareConfig {
         this.headerRowIndex = headerRowIndex;
     }
 
+    public Integer getRightHeaderRowIndex() {
+        return rightHeaderRowIndex;
+    }
+
+    public void setRightHeaderRowIndex(Integer rightHeaderRowIndex) {
+        this.rightHeaderRowIndex = rightHeaderRowIndex;
+    }
+
+    public int getEffectiveRightHeaderRowIndex() {
+        return rightHeaderRowIndex == null ? headerRowIndex : rightHeaderRowIndex;
+    }
+
     public int getDataStartRowIndex() {
         return dataStartRowIndex;
     }
@@ -43,12 +58,36 @@ public class CompareConfig {
         this.dataStartRowIndex = dataStartRowIndex;
     }
 
+    public Integer getRightDataStartRowIndex() {
+        return rightDataStartRowIndex;
+    }
+
+    public void setRightDataStartRowIndex(Integer rightDataStartRowIndex) {
+        this.rightDataStartRowIndex = rightDataStartRowIndex;
+    }
+
+    public int getEffectiveRightDataStartRowIndex() {
+        return rightDataStartRowIndex == null ? dataStartRowIndex : rightDataStartRowIndex;
+    }
+
     public int getSheetIndex() {
         return sheetIndex;
     }
 
     public void setSheetIndex(int sheetIndex) {
         this.sheetIndex = sheetIndex;
+    }
+
+    public Integer getRightSheetIndex() {
+        return rightSheetIndex;
+    }
+
+    public void setRightSheetIndex(Integer rightSheetIndex) {
+        this.rightSheetIndex = rightSheetIndex;
+    }
+
+    public int getEffectiveRightSheetIndex() {
+        return rightSheetIndex == null ? sheetIndex : rightSheetIndex;
     }
 
     public boolean isUseEasyExcelRead() {

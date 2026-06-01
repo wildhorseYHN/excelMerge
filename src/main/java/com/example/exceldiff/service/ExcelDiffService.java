@@ -43,9 +43,10 @@ public class ExcelDiffService {
     }
 
     public DiffResult compare(Path fileA, Path fileB, CompareConfig config) throws IOException {
-        CompareConfig effectiveConfig = prepareConfig(fileA, config);
+        CompareConfig effectiveConfig = prepareConfig(fileA, config, config.getSheetIndex());
+        CompareConfig rightConfig = prepareRightConfig(fileB, config);
         Map<String, RowData> rowsA = readRows(fileA, effectiveConfig);
-        Map<String, RowData> rowsB = readRows(fileB, effectiveConfig);
+        Map<String, RowData> rowsB = normalizeRowsByHeader(readRows(fileB, rightConfig), effectiveConfig, rightConfig);
         DiffResult result = excelComparator.compare(rowsA, rowsB, effectiveConfig, fieldCompareStrategy);
         result.setConfig(effectiveConfig);
         return result;
@@ -69,8 +70,23 @@ public class ExcelDiffService {
     }
 
     private CompareConfig prepareConfig(Path fileA, CompareConfig config) throws IOException {
+        return prepareConfig(fileA, config, config.getSheetIndex());
+    }
+
+    private CompareConfig prepareConfig(Path fileA, CompareConfig config, int sheetIndex) throws IOException {
         CompareConfig copy = copyConfig(config);
+        copy.setSheetIndex(sheetIndex);
         excelReader.resolveHeaders(fileA, copy);
+        validateConfig(copy);
+        return copy;
+    }
+
+    private CompareConfig prepareRightConfig(Path fileB, CompareConfig config) throws IOException {
+        CompareConfig copy = copyConfig(config);
+        copy.setSheetIndex(config.getEffectiveRightSheetIndex());
+        copy.setHeaderRowIndex(config.getEffectiveRightHeaderRowIndex());
+        copy.setDataStartRowIndex(config.getEffectiveRightDataStartRowIndex());
+        excelReader.resolveHeaders(fileB, copy);
         validateConfig(copy);
         return copy;
     }
@@ -116,8 +132,11 @@ public class ExcelDiffService {
         CompareConfig copy = new CompareConfig();
         copy.setPrimaryKeyColumn(config.getPrimaryKeyColumn());
         copy.setHeaderRowIndex(config.getHeaderRowIndex());
+        copy.setRightHeaderRowIndex(config.getRightHeaderRowIndex());
         copy.setDataStartRowIndex(config.getDataStartRowIndex());
+        copy.setRightDataStartRowIndex(config.getRightDataStartRowIndex());
         copy.setSheetIndex(config.getSheetIndex());
+        copy.setRightSheetIndex(config.getRightSheetIndex());
         copy.setUseEasyExcelRead(config.isUseEasyExcelRead());
         copy.setIgnoreFields(new HashSet<>(config.ignoreFields()));
         copy.setPrimaryKeyColumnIndex(config.getPrimaryKeyColumnIndex());
@@ -126,12 +145,51 @@ public class ExcelDiffService {
     }
 
     private void validateConfig(CompareConfig config) {
-        if (config.getPrimaryKeyColumn() == null || config.getPrimaryKeyColumn().trim().isEmpty()) {
-            throw new IllegalArgumentException("primaryKeyColumn is required");
-        }
-        if (config.getPrimaryKeyColumnIndex() < 0) {
+        if (hasPrimaryKeyColumn(config) && config.getPrimaryKeyColumnIndex() < 0) {
             throw new IllegalArgumentException("Unable to resolve primary key column: " + config.getPrimaryKeyColumn());
         }
+    }
+
+    private boolean hasPrimaryKeyColumn(CompareConfig config) {
+        return config.getPrimaryKeyColumn() != null && !config.getPrimaryKeyColumn().trim().isEmpty();
+    }
+
+    private Map<String, RowData> normalizeRowsByHeader(Map<String, RowData> sourceRows,
+                                                       CompareConfig leftConfig,
+                                                       CompareConfig rightConfig) {
+        if (leftConfig.getColumnHeaders().equals(rightConfig.getColumnHeaders())) {
+            return sourceRows;
+        }
+        Map<String, Integer> leftIndexByHeader = new LinkedHashMap<>();
+        for (int i = 0; i < leftConfig.getColumnHeaders().size(); i++) {
+            leftIndexByHeader.put(normalizeHeader(leftConfig.getColumnHeaders().get(i)), i);
+        }
+        Map<String, RowData> normalized = new LinkedHashMap<>();
+        for (Map.Entry<String, RowData> entry : sourceRows.entrySet()) {
+            RowData source = entry.getValue();
+            RowData target = new RowData(source.getRowIndex(), source.getPrimaryKey());
+            for (Map.Entry<Integer, com.example.exceldiff.model.CellData> cellEntry : source.getCells().entrySet()) {
+                String rightHeader = rightConfig.getColumnName(cellEntry.getKey());
+                Integer leftIndex = leftIndexByHeader.get(normalizeHeader(rightHeader));
+                if (leftIndex == null) {
+                    leftIndex = cellEntry.getKey();
+                }
+                com.example.exceldiff.model.CellData cell = cellEntry.getValue();
+                target.putCell(new com.example.exceldiff.model.CellData(
+                        leftIndex,
+                        leftConfig.getColumnName(leftIndex),
+                        cell.getValue(),
+                        cell.getCellType(),
+                        cell.getFormula()
+                ));
+            }
+            normalized.put(entry.getKey(), target);
+        }
+        return normalized;
+    }
+
+    private String normalizeHeader(String header) {
+        return header == null ? "" : header.trim().toLowerCase();
     }
 
     private static byte[] toByteArray(InputStream inputStream) throws IOException {

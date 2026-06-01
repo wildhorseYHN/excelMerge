@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Excel Beyond Compare</title>
+  <link rel="stylesheet" href="https://unpkg.com/element-ui@2.15.14/lib/theme-chalk/index.css">
+  <style>
+    body { margin: 0; background: #f4f6f8; color: #1f2933; font-family: Arial, "Microsoft YaHei", sans-serif; }
+    #app { padding: 14px; }
+    .app-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .title { font-size: 20px; font-weight: 700; }
+    .summary-bar { background: #fff; border: 1px solid #dfe3e8; border-radius: 4px; padding: 10px 12px; margin-bottom: 10px; }
+    .summary-bar .summary-title { font-size: 13px; font-weight: 700; margin-bottom: 8px; color: #344054; }
+    .compare-wrap { background: #fff; border: 1px solid #dfe3e8; border-radius: 4px; overflow: hidden; height: calc(100vh - 280px); min-height: 480px; display: flex; flex-direction: column; }
+    .compare-scroll { flex: 1; overflow: auto; }
+    .sheet-body { width: max-content; min-width: 100%; }
+    .sheet-row { display: grid; align-items: stretch; min-height: 28px; }
+    .sheet-header-row { position: sticky; top: 0; z-index: 4; background: #f9fafb; min-height: 36px; }
+    .sheet-header-row .header-pane { padding: 8px 10px; font-weight: 600; font-size: 13px; border-bottom: 1px solid #c5cdd8; border-right: 1px solid #d0d7de; box-sizing: border-box; white-space: nowrap; }
+    .sheet-header-row .mark-strip { background: #f9fafb; border-bottom: 1px solid #c5cdd8; }
+    .sheet-row.tr-conflict { min-height: 46px; }
+    .sheet-row.status-added .pane-strip { background: #f0fdf4; }
+    .sheet-row.status-deleted .pane-strip { background: #fef2f2; }
+    .sheet-row.status-conflict .pane-strip { background: #fffbeb; }
+    .pane-strip { display: grid; grid-auto-flow: column; grid-auto-columns: 128px; align-items: stretch; border-bottom: 1px solid #d0d7de; min-height: 28px; }
+    .mark-strip { display: flex; align-items: center; justify-content: center; border-bottom: 1px solid #d0d7de; border-right: 1px solid #d0d7de; background: #f8fafc; min-height: 28px; }
+    .grid-cell { border-right: 1px solid #d0d7de; padding: 0 6px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; box-sizing: border-box; background: inherit; min-height: 28px; min-width: 0; }
+    .grid-cell.status-conflict { background: #ffedd5; }
+    .grid-cell.status-added { background: #dcfce7; }
+    .grid-cell.status-deleted { background: #fee2e2; }
+    .grid-cell.status-empty { background: #fafbfc; color: #cbd5e1; }
+    .grid-cell.merge-cell { padding: 2px 4px; align-items: center; }
+    .mark-bar { display: block; width: 10px; height: 18px; border-radius: 2px; cursor: pointer; flex-shrink: 0; }
+    .mark-bar.status-added { background: #22c55e; }
+    .mark-bar.status-deleted { background: #ef4444; }
+    .mark-bar.status-conflict { background: #f97316; }
+    .mark-bar.status-unchanged { background: #e2e8f0; }
+    .merge-cell { padding: 2px 4px !important; line-height: normal !important; }
+    .merge-inline { display: grid; grid-template-columns: auto auto auto 1fr; gap: 2px; width: 100%; align-items: center; }
+    .merge-inline button { border: 1px solid #cbd5e1; background: #fff; border-radius: 2px; cursor: pointer; font-size: 11px; padding: 0 3px; line-height: 18px; }
+    .merged-input { width: 100%; min-width: 0; border: 1px solid #cbd5e1; border-radius: 2px; padding: 1px 3px; font-size: 11px; box-sizing: border-box; height: 20px; }
+    .cell-line { display: grid; grid-template-columns: 120px 1fr; gap: 8px; padding: 4px 6px; border-radius: 3px; margin: 2px 0; }
+    .field { color: #52616b; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cell-empty { color: #cbd5e1; }
+    .toolbar { background: #fff; border: 1px solid #dfe3e8; border-radius: 4px; padding: 12px; margin-bottom: 10px; }
+    .stats { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .stat-tag { cursor: pointer; user-select: none; }
+    .stat-tag:hover { opacity: 0.85; }
+    .stat-tag.active { box-shadow: 0 0 0 2px #409eff; }
+    .workbook-summary { background: #fff; border: 1px solid #dfe3e8; border-radius: 4px; padding: 10px 12px; margin-bottom: 10px; }
+    .workbook-summary .summary-title { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+    .batch-bar { margin-bottom: 8px; }
+    .cell-select { margin-right: 4px; flex-shrink: 0; }
+    .path-hint { color: #667085; font-size: 12px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .drop-zone { position: relative; border: 2px dashed transparent; border-radius: 6px; transition: border-color 0.15s, background 0.15s; }
+    .drop-zone.drop-active { border-color: #409eff; background: #ecf5ff; }
+    .drop-hint { color: #98a2b3; font-size: 12px; margin-left: 8px; }
+    .drop-overlay { display: none; position: absolute; inset: 0; z-index: 10; background: rgba(64,158,255,0.12); border: 2px dashed #409eff; border-radius: 6px; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; color: #409eff; pointer-events: none; }
+    .drop-zone.drop-active .drop-overlay { display: flex; }
+    .sheet-row.status-unchanged .pane-strip { background: #fff; }
+    .sheet-row.status-unchanged .mark-bar { background: #e2e8f0; }
+    .conflict-panel { padding: 12px; overflow: auto; }
+    .conflict-title { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+    .conflict-card { border: 1px solid #f2c094; background: #fff7ed; border-radius: 4px; padding: 10px; margin-bottom: 8px; }
+    .conflict-values { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
+    .empty { color: #98a2b3; padding: 20px; text-align: center; }
+    .el-table .warning-row { background: #fffbeb; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="app-header">
+    <div class="title">Excel 对比与人工合并</div>
+    <el-button size="small" type="primary" @click="exportMerged" :disabled="!sessionId">生成合并文件</el-button>
+  </div>
+
+  <div class="toolbar drop-zone" :class="{ 'drop-active': dragOver }"
+       @dragenter.prevent="onDragEnter"
+       @dragover.prevent="onDragOver"
+       @dragleave.prevent="onDragLeave"
+       @drop.prevent="onDrop">
+    <div class="drop-overlay">松开鼠标放入 Excel 文件（old / new）</div>
+    <el-form inline size="small">
+      <el-form-item label="历史记录">
+        <el-select v-model="historyIndex" placeholder="选择历史路径" clearable style="width: 320px" @change="applyHistory">
+          <el-option v-for="(h, i) in fileHistory" :key="i"
+                     :label="historyLabel(h)"
+                     :value="i"></el-option>
+        </el-select>
+      </el-form-item>
+      <el-form-item label="old路径">
+        <el-input v-model="oldPathHint" placeholder="本地完整路径或文件名" style="width: 220px"></el-input>
+      </el-form-item>
+      <el-form-item label="old.xlsx">
+        <input type="file" accept=".xlsx" @change="onOldFilePicked">
+        <span class="path-hint" v-if="oldFile">{{ oldFile.name }}</span>
+      </el-form-item>
+      <el-form-item label="new路径">
+        <el-input v-model="newPathHint" placeholder="本地完整路径或文件名" style="width: 220px"></el-input>
+      </el-form-item>
+      <el-form-item label="new.xlsx">
+        <input type="file" accept=".xlsx" @change="onNewFilePicked">
+        <span class="path-hint" v-if="newFile">{{ newFile.name }}</span>
+      </el-form-item>
+      <el-form-item label="主键(可选)">
+        <el-input v-model="primaryKeyColumn" placeholder="留空自动按行号" style="width: 150px"></el-input>
+      </el-form-item>
+      <el-form-item label="忽略字段">
+        <el-input v-model="ignoreFields" placeholder="updateTime,remark" style="width: 180px"></el-input>
+      </el-form-item>
+      <el-form-item>
+        <el-button type="primary" @click="upload" :loading="loading">上传并解析</el-button>
+        <span class="drop-hint">或拖入 1~2 个 .xlsx 到本区域</span>
+      </el-form-item>
+    </el-form>
+
+    <el-form inline size="small" v-if="sessionId">
+      <el-form-item label="Sheet">
+        <el-select v-model="sheetIndex" @change="loadDiff(1)" style="width: 260px">
+          <el-option v-for="s in sheets" :key="s.index" :label="sheetLabel(s)" :value="s.index"></el-option>
+        </el-select>
+      </el-form-item>
+      <el-form-item label="行筛选">
+        <el-select v-model="status" @change="onStatusFilterChange" style="width: 140px">
+          <el-option label="全部差异" value="all"></el-option>
+          <el-option label="全部行" value="allrows"></el-option>
+          <el-option label="仅冲突" value="conflict"></el-option>
+          <el-option label="未变化" value="unchanged"></el-option>
+          <el-option label="新增" value="added"></el-option>
+          <el-option label="删除" value="deleted"></el-option>
+        </el-select>
+      </el-form-item>
+      <el-form-item label="列显示">
+        <el-radio-group v-model="columnDisplayMode" size="small">
+          <el-radio-button label="all">全部列</el-radio-button>
+          <el-radio-button label="diff">仅差异列</el-radio-button>
+        </el-radio-group>
+      </el-form-item>
+      <el-form-item label="搜索">
+        <el-input v-model="keyword" placeholder="字段或主键" @keyup.enter.native="loadDiff(1)" style="width: 160px"></el-input>
+      </el-form-item>
+      <el-form-item>
+        <el-button @click="loadDiff(1)">搜索</el-button>
+        <el-button @click="prevDiff">上一处差异</el-button>
+        <el-button @click="nextDiff">下一处差异</el-button>
+        <el-button @click="undo" :disabled="undoStack.length === 0">撤销</el-button>
+        <el-button @click="redo" :disabled="redoStack.length === 0">重做</el-button>
+      </el-form-item>
+    </el-form>
+    <div class="batch-bar" v-if="sessionId">
+      <el-button size="mini" @click="selectAllPageConflicts">本页全选冲突</el-button>
+      <el-button size="mini" @click="clearSelection">清空选择</el-button>
+      <el-button size="mini" type="primary" :disabled="selectedCount === 0" @click="applyBatchSelected('left')">选中 → 左</el-button>
+      <el-button size="mini" type="primary" :disabled="selectedCount === 0" @click="applyBatchSelected('right')">选中 → 右</el-button>
+      <el-button size="mini" type="warning" @click="applyBatchSheet('left')">本 Sheet 全部 → 左</el-button>
+      <el-button size="mini" type="warning" @click="applyBatchSheet('right')">本 Sheet 全部 → 右</el-button>
+      <el-tag size="mini">已选 {{ selectedCount }} 个冲突格</el-tag>
+    </div>
+
+  </div>
+
+  <div class="workbook-summary" v-if="sessionId && workbookSummary">
+    <div class="summary-title">全工作簿统计（所有 Sheet）</div>
+    <div class="stats">
+      <el-tag type="danger" effect="dark">未解决冲突 {{ workbookSummary.unresolvedConflictCount }}</el-tag>
+      <el-tag type="success">已处理 {{ workbookSummary.resolvedConflictCount }}</el-tag>
+      <el-tag type="warning">冲突单元格 {{ workbookSummary.conflictCellCount }}</el-tag>
+      <el-tag type="success">新增行 {{ workbookSummary.addedRowCount }}</el-tag>
+      <el-tag type="danger">删除行 {{ workbookSummary.deletedRowCount }}</el-tag>
+      <el-tag type="warning">修改行 {{ workbookSummary.modifiedRowCount }}</el-tag>
+      <el-tag type="info">Sheet {{ workbookSummary.sheetCount }}</el-tag>
+    </div>
+    <el-table :data="workbookSummary.sheets" size="mini" style="margin-top:8px;width:100%" @row-click="openSheetFromSummary">
+      <el-table-column prop="sheetIndex" label="#" width="50"></el-table-column>
+      <el-table-column label="名称" min-width="160">
+        <template slot-scope="scope">{{ scope.row.name }}<span v-if="scope.row.newName && scope.row.newName !== scope.row.name"> → {{ scope.row.newName }}</span></template>
+      </el-table-column>
+      <el-table-column prop="unresolvedConflictCount" label="未解决" width="72"></el-table-column>
+      <el-table-column prop="conflictCellCount" label="冲突" width="60"></el-table-column>
+      <el-table-column prop="addedRowCount" label="新增" width="60"></el-table-column>
+      <el-table-column prop="deletedRowCount" label="删除" width="60"></el-table-column>
+      <el-table-column prop="modifiedRowCount" label="修改" width="60"></el-table-column>
+    </el-table>
+  </div>
+
+  <div class="summary-bar" v-if="sessionId">
+    <div class="summary-title">当前 Sheet 统计</div>
+    <div class="stats">
+      <el-tag class="stat-tag" :class="{ active: status === 'conflict' }" type="danger" effect="dark" @click="filterByStatus('conflict')">未解决冲突 {{ unresolvedConflictCount }}</el-tag>
+      <el-tag class="stat-tag" type="success" @click="filterByStatus('conflict')">已处理冲突 {{ resolvedConflictCount }}</el-tag>
+      <el-tag class="stat-tag" :class="{ active: status === 'conflict' }" type="warning" @click="filterByStatus('conflict')">冲突/修改行 {{ statistics ? statistics.modifiedRowCount : 0 }}</el-tag>
+      <el-tag v-if="statistics" class="stat-tag" :class="{ active: status === 'added' }" type="success" @click="filterByStatus('added')">新增行 {{ statistics.addedRowCount }}</el-tag>
+      <el-tag v-if="statistics" class="stat-tag" :class="{ active: status === 'deleted' }" type="danger" @click="filterByStatus('deleted')">删除行 {{ statistics.deletedRowCount }}</el-tag>
+      <el-tag v-if="unchangedRowCount > 0" class="stat-tag" :class="{ active: status === 'unchanged' }" @click="filterByStatus('unchanged')">未变化行 {{ unchangedRowCount }}</el-tag>
+      <el-tag class="stat-tag" :class="{ active: status === 'allrows' }" type="info" @click="filterByStatus('allrows')">全部行 {{ sheetRowCount }}</el-tag>
+      <el-tag class="stat-tag" :class="{ active: status === 'all' }" @click="filterByStatus('all')">全部差异 {{ total }}</el-tag>
+      <el-tag>本页 {{ displayRows.length }} 行</el-tag>
+      <el-tag v-if="currentSheet && currentSheet.detectedKeyColumn" type="info">自动主键 {{ currentSheet.detectedKeyColumn }}</el-tag>
+    </div>
+  </div>
+
+  <div class="compare-wrap" v-if="sessionId">
+    <div class="compare-scroll" ref="scrollPane">
+      <div v-if="displayRows.length === 0" class="empty">当前条件下暂无数据</div>
+      <div v-else class="sheet-body">
+        <div class="sheet-row sheet-header-row" :style="{ gridTemplateColumns: sheetGridColumns }">
+          <div class="header-pane">左侧 old.xlsx</div>
+          <div class="mark-strip"><span class="mark-bar status-unchanged" style="visibility:hidden"></span></div>
+          <div class="header-pane">右侧 new.xlsx</div>
+          <div class="header-pane">最终 merged.xlsx</div>
+        </div>
+        <div v-for="(row, index) in displayRows" :key="'row-' + index" class="sheet-row" :class="tableRowClass(row)" :style="{ gridTemplateColumns: sheetGridColumns }">
+          <div class="pane-strip">
+            <div v-for="field in gridFields" :key="'old-' + index + '-' + field"
+                 class="grid-cell" :class="tableCellClass(row, field)"
+                 :title="cellTooltip(row, findCell(row, field), field)">
+              <span :class="{ 'cell-empty': !isDiffField(row, field) || isEmpty(getCellValue(row, field, 'old')) }">{{ displayCellValue(row, field, 'old') }}</span>
+            </div>
+          </div>
+          <div class="mark-strip">
+            <span class="mark-bar" :class="'status-' + row.status" :title="cellTooltip(row, null, row.rowId)" @click="jumpTo(index)"></span>
+          </div>
+          <div class="pane-strip">
+            <div v-for="field in gridFields" :key="'new-' + index + '-' + field"
+                 class="grid-cell" :class="tableCellClass(row, field)"
+                 :title="cellTooltip(row, findCell(row, field), field)">
+              <span :class="{ 'cell-empty': !isDiffField(row, field) || isEmpty(getCellValue(row, field, 'new')) }">{{ displayCellValue(row, field, 'new') }}</span>
+            </div>
+          </div>
+          <div class="pane-strip">
+            <div v-for="field in gridFields" :key="'merged-' + index + '-' + field"
+                 class="grid-cell" :class="tableCellClass(row, field, true)"
+                 :title="cellTooltip(row, findCell(row, field), field)">
+              <template v-if="isConflictCell(row, field)">
+                <div class="merge-inline">
+                  <input type="checkbox" class="cell-select" :checked="isCellSelected(row, field)" @change="toggleCellSelection(row, field, $event)">
+                  <button type="button" @click="chooseValue(cellItem(row, field), conflictCell(row, field).oldValue)">左</button>
+                  <button type="button" @click="chooseValue(cellItem(row, field), conflictCell(row, field).newValue)">右</button>
+                  <input class="merged-input" v-model="conflictCell(row, field).finalValue"
+                         @focus="beginEdit(cellItem(row, field))"
+                         @blur="saveManualDecision(cellItem(row, field))">
+                </div>
+              </template>
+              <span v-else :class="{ 'cell-empty': !isDiffField(row, field) || isEmpty(getCellValue(row, field, 'merged')) }">{{ displayCellValue(row, field, 'merged') }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <el-pagination
+    v-if="sessionId"
+    style="margin-top: 10px; text-align: right"
+    background
+    layout="prev, pager, next, sizes, total"
+    :page-sizes="[50,100,200,500,1000,2000]"
+    :page-size="pageSize"
+    :current-page="page"
+    :total="total"
+    @current-change="loadDiff"
+    @size-change="changePageSize">
+  </el-pagination>
+</div>
+
+<script src="https://unpkg.com/vue@2.7.16/dist/vue.js"></script>
+<script src="https://unpkg.com/element-ui@2.15.14/lib/index.js"></script>
+<script>
+new Vue({
+  el: '#app',
+  data: function () {
+    return {
+      oldFile: null,
+      newFile: null,
+      primaryKeyColumn: '',
+      ignoreFields: 'updateTime,remark',
+      sessionId: '',
+      sheets: [],
+      sheetIndex: 0,
+      rows: [],
+      statistics: null,
+      total: 0,
+      page: 1,
+      pageSize: 100,
+      status: 'all',
+      columnDisplayMode: 'all',
+      keyword: '',
+      loading: false,
+      undoStack: [],
+      redoStack: [],
+      editingBeforeValue: {},
+      conflictCellCount: 0,
+      resolvedConflictCount: 0,
+      unresolvedConflictCount: 0,
+      sheetRowCount: 0,
+      unchangedRowCount: 0,
+      workbookSummary: null,
+      fileHistory: [],
+      historyIndex: null,
+      oldPathHint: '',
+      newPathHint: '',
+      selectedCells: {},
+      dragOver: false,
+      dragDepth: 0,
+      apiBase: window.location.protocol === 'file:' ? 'http://localhost:8080' : ''
+    };
+  },
+  mounted: function () {
+    this.loadFileHistory();
+  },
+  computed: {
+    selectedCount: function () {
+      return Object.keys(this.selectedCells).filter(function (k) {
+        return this.selectedCells[k];
+      }, this).length;
+    },
+    currentSheet: function () {
+      for (var i = 0; i < this.sheets.length; i++) {
+        if (this.sheets[i].index === this.sheetIndex) return this.sheets[i];
+      }
+      return null;
+    },
+    displayRows: function () {
+      var self = this;
+      if (this.columnDisplayMode !== 'diff' || this.status === 'allrows') {
+        return this.rows;
+      }
+      return this.rows.filter(function (row) {
+        return self.visibleCells(row).length > 0;
+      });
+    },
+    pageConflictCount: function () {
+      var count = 0;
+      this.rows.forEach(function (row) {
+        row.columns.forEach(function (cell) {
+          if (cell.status === 'conflict') count++;
+        });
+      });
+      return count;
+    },
+    pageUnresolvedCount: function () {
+      var self = this;
+      var count = 0;
+      this.rows.forEach(function (row) {
+        row.columns.forEach(function (cell) {
+          if (cell.status === 'conflict' && !self.isConflictResolved(row, cell)) {
+            count++;
+          }
+        });
+      });
+      return count;
+    },
+    gridFields: function () {
+      var meta = [];
+      var seen = {};
+      var self = this;
+      this.displayRows.forEach(function (row) {
+        self.rowColumnsForGrid(row).forEach(function (cell) {
+          var name = cell.field || ('COL_' + cell.columnIndex);
+          if (!seen[name]) {
+            seen[name] = true;
+            meta.push({ name: name, index: cell.columnIndex || 0 });
+          }
+        });
+      });
+      meta.sort(function (a, b) {
+        return a.index - b.index;
+      });
+      var fields = meta.map(function (item) {
+        return item.name;
+      });
+      if (fields.length === 0 && this.displayRows.length > 0) {
+        fields.push('—');
+      }
+      return fields;
+    },
+    sheetGridColumns: function () {
+      var cols = Math.max(this.gridFields.length, 1);
+      var w = (cols * 128) + 'px';
+      return w + ' 22px ' + w + ' ' + w;
+    }
+  },
+  methods: {
+    upload: function () {
+      if (this.oldFile && this.newFile) {
+        this.uploadFiles();
+        return;
+      }
+      if (this.oldPathHint && this.newPathHint) {
+        this.uploadByPath();
+        return;
+      }
+      this.$message.warning('请选择文件，或填写 old/new 本地路径');
+    },
+    uploadFiles: function () {
+      var form = new FormData();
+      form.append('oldFile', this.oldFile);
+      form.append('newFile', this.newFile);
+      form.append('primaryKeyColumn', this.primaryKeyColumn);
+      form.append('ignoreFields', this.ignoreFields);
+      this.doUpload('/api/workspace/upload', form);
+    },
+    uploadByPath: function () {
+      var params = new URLSearchParams();
+      params.set('oldPath', this.oldPathHint.trim());
+      params.set('newPath', this.newPathHint.trim());
+      params.set('primaryKeyColumn', this.primaryKeyColumn || '');
+      params.set('ignoreFields', this.ignoreFields || '');
+      this.doUpload('/api/workspace/upload-by-path', params);
+    },
+    doUpload: function (url, body) {
+      this.loading = true;
+      var options = { method: 'POST', body: body };
+      if (body instanceof URLSearchParams) {
+        options.headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+      }
+      fetch(this.apiUrl(url), options)
+        .then(this.checkResponse)
+        .then(function (data) {
+          if (data.oldPath) this.oldPathHint = data.oldPath;
+          if (data.newPath) this.newPathHint = data.newPath;
+          this.sessionId = data.sessionId;
+          this.sheets = data.sheets || [];
+          this.sheetIndex = this.sheets.length ? this.sheets[0].index : 0;
+          this.workbookSummary = data.workbookSummary || null;
+          this.undoStack = [];
+          this.redoStack = [];
+          this.selectedCells = {};
+          this.saveFileHistory();
+          this.loadDiff(1);
+        }.bind(this))
+        .catch(this.showError)
+        .finally(function () { this.loading = false; }.bind(this));
+    },
+    loadDiff: function (page) {
+      this.page = page || this.page;
+      var params = new URLSearchParams();
+      params.set('sheetIndex', this.sheetIndex);
+      params.set('page', this.page);
+      var reqPageSize = this.pageSize;
+      if (this.status === 'allrows') {
+        reqPageSize = Math.max(this.pageSize, 5000);
+      }
+      params.set('pageSize', reqPageSize);
+      params.set('status', this.status);
+      if (this.keyword) params.set('keyword', this.keyword);
+      fetch(this.apiUrl('/api/workspace/' + this.sessionId + '/diff?' + params.toString()))
+        .then(this.checkResponse)
+        .then(function (data) {
+          this.rows = data.rows || [];
+          this.statistics = data.statistics;
+          this.total = data.total || 0;
+          this.applyConflictSummary(data);
+          this.sheetRowCount = data.sheetRowCount || 0;
+          this.unchangedRowCount = data.unchangedRowCount || 0;
+          if (this.status === 'allrows') {
+            this.pageSize = reqPageSize;
+            if (data.total > this.rows.length && reqPageSize < data.total && reqPageSize < 5000) {
+              this.pageSize = Math.min(data.total, 5000);
+              this.loadDiff(1);
+              return;
+            }
+          }
+        }.bind(this))
+        .catch(this.showError);
+    },
+    onStatusFilterChange: function () {
+      if (this.status === 'allrows') {
+        this.pageSize = 5000;
+        if (this.columnDisplayMode === 'diff') {
+          this.columnDisplayMode = 'all';
+        }
+      }
+      this.loadDiff(1);
+    },
+    filterByStatus: function (nextStatus) {
+      this.status = nextStatus;
+      this.onStatusFilterChange();
+    },
+    rowColumnsForGrid: function (row) {
+      if (this.status === 'allrows') {
+        return row.columns || [];
+      }
+      if (this.columnDisplayMode === 'all') {
+        return row.columns || [];
+      }
+      return this.visibleCells(row);
+    },
+    cellsForGrid: function (row) {
+      return this.rowColumnsForGrid(row);
+    },
+    chooseValue: function (item, value) {
+      this.applyDecision(item, value, true);
+    },
+    beginEdit: function (item) {
+      this.editingBeforeValue[this.decisionKey(item)] = item.cell.finalValue;
+    },
+    saveManualDecision: function (item) {
+      var key = this.decisionKey(item);
+      var beforeValue = this.editingBeforeValue.hasOwnProperty(key)
+        ? this.editingBeforeValue[key]
+        : undefined;
+      delete this.editingBeforeValue[key];
+      if (beforeValue === item.cell.finalValue) {
+        return;
+      }
+      if (beforeValue === undefined) {
+        beforeValue = item.cell.newValue;
+      }
+      this.recordHistory(item, beforeValue, item.cell.finalValue);
+      this.redoStack = [];
+      this.saveDecision(item, true);
+      this.markConflictResolved(item);
+    },
+    applyDecision: function (item, value, recordHistory) {
+      var beforeValue = item.cell.finalValue;
+      if (beforeValue === value) {
+        return;
+      }
+      item.cell.finalValue = value;
+      if (recordHistory) {
+        this.recordHistory(item, beforeValue, value);
+        this.redoStack = [];
+      }
+      this.saveDecision(item, true);
+      this.markConflictResolved(item);
+    },
+    saveDecision: function (item, refreshSummary) {
+      fetch(this.apiUrl('/api/workspace/' + this.sessionId + '/decision'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sheetIndex: this.sheetIndex,
+          primaryKey: item.row.rowId,
+          field: item.cell.field,
+          finalValue: item.cell.finalValue
+        })
+      })
+        .then(this.checkResponse)
+        .then(function () {
+          if (refreshSummary) {
+            this.refreshConflictSummary();
+            this.loadWorkbookSummary();
+          }
+        }.bind(this))
+        .catch(this.showError);
+    },
+    refreshConflictSummary: function () {
+      var params = new URLSearchParams();
+      params.set('sheetIndex', this.sheetIndex);
+      params.set('page', this.page);
+      params.set('pageSize', this.pageSize);
+      params.set('status', this.status);
+      if (this.keyword) params.set('keyword', this.keyword);
+      fetch(this.apiUrl('/api/workspace/' + this.sessionId + '/diff?' + params.toString()))
+        .then(this.checkResponse)
+        .then(function (data) {
+          this.applyConflictSummary(data);
+        }.bind(this))
+        .catch(function () { /* ignore background refresh errors */ });
+    },
+    applyConflictSummary: function (data) {
+      this.conflictCellCount = data.conflictCellCount || 0;
+      this.resolvedConflictCount = data.resolvedConflictCount || 0;
+      this.unresolvedConflictCount = data.unresolvedConflictCount != null
+        ? data.unresolvedConflictCount
+        : Math.max(0, this.conflictCellCount - this.resolvedConflictCount);
+    },
+    recordHistory: function (item, beforeValue, afterValue) {
+      this.undoStack.push({
+        rowId: item.row.rowId,
+        field: item.cell.field,
+        beforeValue: beforeValue,
+        afterValue: afterValue
+      });
+    },
+    undo: function () {
+      var action = this.undoStack.pop();
+      if (!action) return;
+      var item = this.findConflictItem(action.rowId, action.field);
+      if (!item) {
+        this.$message.warning('当前页找不到该单元格，请切回对应分页后重试');
+        this.undoStack.push(action);
+        return;
+      }
+      item.cell.finalValue = action.beforeValue;
+      this.saveDecision(item);
+      this.redoStack.push(action);
+    },
+    redo: function () {
+      var action = this.redoStack.pop();
+      if (!action) return;
+      var item = this.findConflictItem(action.rowId, action.field);
+      if (!item) {
+        this.$message.warning('当前页找不到该单元格，请切回对应分页后重试');
+        this.redoStack.push(action);
+        return;
+      }
+      item.cell.finalValue = action.afterValue;
+      this.saveDecision(item);
+      this.undoStack.push(action);
+    },
+    findConflictItem: function (rowId, field) {
+      for (var r = 0; r < this.rows.length; r++) {
+        var row = this.rows[r];
+        if (row.rowId !== rowId) continue;
+        for (var c = 0; c < row.columns.length; c++) {
+          if (row.columns[c].field === field) {
+            return { row: row, cell: row.columns[c] };
+          }
+        }
+      }
+      return null;
+    },
+    decisionKey: function (item) {
+      return item.row.rowId + '|' + item.cell.field;
+    },
+    exportMerged: function () {
+      var url = this.apiUrl('/api/workspace/' + this.sessionId + '/export?sheetIndex=' + this.sheetIndex);
+      fetch(url)
+        .then(function (response) {
+          if (!response.ok) {
+            return response.text().then(function (text) {
+              var message = text || response.statusText;
+              try {
+                var json = JSON.parse(text);
+                message = json.message || message;
+              } catch (ignored) {
+              }
+              throw new Error(message);
+            });
+          }
+          return response.blob();
+        })
+        .then(function (blob) {
+          var downloadUrl = URL.createObjectURL(blob);
+          var link = document.createElement('a');
+          link.href = downloadUrl;
+          link.download = 'merged.xlsx';
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(downloadUrl);
+        })
+        .catch(this.showError);
+    },
+    changePageSize: function (size) {
+      this.pageSize = size;
+      this.loadDiff(1);
+    },
+    nextDiff: function () {
+      if (!this.sessionId) return;
+      if (this.page * this.pageSize < this.total) this.loadDiff(this.page + 1);
+      else this.$message.info('已经是最后一页');
+    },
+    prevDiff: function () {
+      if (!this.sessionId) return;
+      if (this.page > 1) this.loadDiff(this.page - 1);
+      else this.$message.info('已经是第一页');
+    },
+    jumpTo: function (index) {
+      if (!this.$refs.scrollPane) return;
+      var rows = this.$refs.scrollPane.querySelectorAll('.sheet-row');
+      if (!rows[index]) return;
+      this.$refs.scrollPane.scrollTop = rows[index].offsetTop - 36;
+    },
+    isDiffField: function (row, field) {
+      if (this.columnDisplayMode !== 'diff') {
+        return true;
+      }
+      var cell = this.findCell(row, field);
+      return !!(cell && cell.status !== 'unchanged');
+    },
+    onDragEnter: function () {
+      this.dragDepth++;
+      this.dragOver = true;
+    },
+    onDragOver: function () {
+      this.dragOver = true;
+    },
+    onDragLeave: function () {
+      this.dragDepth--;
+      if (this.dragDepth <= 0) {
+        this.dragDepth = 0;
+        this.dragOver = false;
+      }
+    },
+    onDrop: function (e) {
+      this.dragDepth = 0;
+      this.dragOver = false;
+      var files = this.pickExcelFiles(e.dataTransfer && e.dataTransfer.files);
+      if (files.length === 0) {
+        this.$message.warning('请拖入 .xlsx 文件');
+        return;
+      }
+      this.assignDroppedFiles(files);
+      if (this.oldFile && this.newFile) {
+        this.$message.success('已接收两个文件，开始解析…');
+        this.upload();
+      } else if (files.length >= 2) {
+        this.$message.success('已接收两个文件，开始解析…');
+        this.upload();
+      } else {
+        this.$message.info('已放入 ' + (this.oldFile ? 'old' : 'new') + ' 文件，请再拖入另一个');
+      }
+    },
+    pickExcelFiles: function (fileList) {
+      var out = [];
+      if (!fileList) return out;
+      for (var i = 0; i < fileList.length; i++) {
+        if (/\.xlsx$/i.test(fileList[i].name)) {
+          out.push(fileList[i]);
+        }
+      }
+      return out;
+    },
+    assignDroppedFiles: function (files) {
+      var self = this;
+      files.forEach(function (file) {
+        var lower = file.name.toLowerCase();
+        if (/old|baseline|left|左侧|源/.test(lower)) {
+          self.oldFile = file;
+          if (!self.oldPathHint) self.oldPathHint = file.name;
+        } else if (/new|target|right|右侧|新/.test(lower)) {
+          self.newFile = file;
+          if (!self.newPathHint) self.newPathHint = file.name;
+        } else if (!self.oldFile) {
+          self.oldFile = file;
+          self.oldPathHint = file.name;
+        } else if (!self.newFile) {
+          self.newFile = file;
+          self.newPathHint = file.name;
+        }
+      });
+    },
+    displayCellValue: function (row, field, side) {
+      if (!this.isDiffField(row, field)) {
+        return '—';
+      }
+      return this.displaySide(this.getCellValue(row, field, side));
+    },
+    conflictCell: function (row, field) {
+      return this.findCell(row, field);
+    },
+    isConflictCell: function (row, field) {
+      var cell = this.findCell(row, field);
+      return !!(cell && cell.status === 'conflict');
+    },
+    cellItem: function (row, field) {
+      return { row: row, cell: this.findCell(row, field) };
+    },
+    findCell: function (row, field) {
+      if (!row || !row.columns || field === '—') {
+        return null;
+      }
+      for (var i = 0; i < row.columns.length; i++) {
+        if (row.columns[i].field === field) {
+          return row.columns[i];
+        }
+      }
+      return null;
+    },
+    getCellValue: function (row, field, side) {
+      var cell = this.findCell(row, field);
+      if (!cell) {
+        return null;
+      }
+      if (side === 'old') {
+        return cell.oldValue;
+      }
+      if (side === 'new') {
+        return cell.newValue;
+      }
+      return cell.finalValue;
+    },
+    tableRowClass: function (row) {
+      var classes = ['status-' + row.status];
+      if (this.rowHasConflict(row)) {
+        classes.push('tr-conflict');
+      }
+      return classes;
+    },
+    tableCellClass: function (row, field, mergedPane) {
+      if (!this.isDiffField(row, field)) {
+        return 'status-empty';
+      }
+      var cell = this.findCell(row, field);
+      if (!cell) {
+        return 'status-empty';
+      }
+      var classes = ['status-' + cell.status];
+      if (mergedPane && cell.status === 'conflict') {
+        classes.push('merge-cell');
+      }
+      return classes.join(' ');
+    },
+    visibleCells: function (row) {
+      if (this.columnDisplayMode !== 'diff') {
+        return row.columns || [];
+      }
+      return (row.columns || []).filter(function (cell) {
+        return cell.status !== 'unchanged';
+      });
+    },
+    rowHasConflict: function (row) {
+      var cells = this.visibleCells(row);
+      for (var i = 0; i < cells.length; i++) {
+        if (cells[i].status === 'conflict') return true;
+      }
+      return false;
+    },
+    isConflictResolved: function (row, cell) {
+      return cell._resolved === true;
+    },
+    markConflictResolved: function (item) {
+      if (item.cell.status === 'conflict') {
+        this.$set(item.cell, '_resolved', true);
+        if (this.unresolvedConflictCount > 0) {
+          this.unresolvedConflictCount--;
+        }
+        if (this.resolvedConflictCount < this.conflictCellCount) {
+          this.resolvedConflictCount++;
+        }
+      }
+    },
+    isEmpty: function (value) {
+      return value === null || value === undefined || String(value).trim() === '';
+    },
+    displaySide: function (value) {
+      if (this.isEmpty(value)) return '—';
+      return this.display(value);
+    },
+    display: function (value) {
+      if (value === null || value === undefined) return '';
+      return String(value);
+    },
+    cellTooltip: function (row, cell, field) {
+      if (!cell) {
+        return field ? ('行: ' + field) : '';
+      }
+      return [
+        '行: ' + row.rowId,
+        '列: ' + (cell.field || field),
+        '状态: ' + cell.status,
+        '旧值: ' + this.display(cell.oldValue),
+        '新值: ' + this.display(cell.newValue),
+        '最终值: ' + this.display(cell.finalValue)
+      ].join('\n');
+    },
+    sheetLabel: function (sheet) {
+      var label = sheet.index + ' - ' + sheet.name;
+      if (sheet.newName && sheet.newName !== sheet.name) {
+        label += ' -> ' + sheet.newName;
+      }
+      if (sheet.detectedKeyColumn) {
+        label += ' / key: ' + sheet.detectedKeyColumn;
+      }
+      return label;
+    },
+    apiUrl: function (path) {
+      return this.apiBase + path;
+    },
+    checkResponse: function (response) {
+      if (!response.ok) {
+        return response.text().then(function (text) {
+          var message = text || response.statusText;
+          try {
+            var json = JSON.parse(text);
+            message = json.message || message;
+          } catch (ignored) {
+          }
+          throw new Error(message);
+        });
+      }
+      return response.json();
+    },
+    showError: function (error) {
+      var message = error.message || String(error);
+      if (message === 'Failed to fetch') {
+        message = '连接后端失败，请确认服务已启动，并用 http://localhost:8080/ 打开页面';
+      }
+      this.$message.error(message);
+    },
+    loadWorkbookSummary: function () {
+      if (!this.sessionId) return;
+      fetch(this.apiUrl('/api/workspace/' + this.sessionId + '/summary'))
+        .then(this.checkResponse)
+        .then(function (data) {
+          this.workbookSummary = data;
+        }.bind(this))
+        .catch(this.showError);
+    },
+    openSheetFromSummary: function (row) {
+      if (!row) return;
+      this.sheetIndex = row.sheetIndex;
+      this.loadDiff(1);
+    },
+    onOldFilePicked: function (e) {
+      this.oldFile = e.target.files[0] || null;
+      if (this.oldFile && !this.oldPathHint) {
+        this.oldPathHint = this.oldFile.name;
+      }
+    },
+    onNewFilePicked: function (e) {
+      this.newFile = e.target.files[0] || null;
+      if (this.newFile && !this.newPathHint) {
+        this.newPathHint = this.newFile.name;
+      }
+    },
+    loadFileHistory: function () {
+      try {
+        var raw = localStorage.getItem('excelCompare.fileHistory');
+        this.fileHistory = raw ? JSON.parse(raw) : [];
+      } catch (ignored) {
+        this.fileHistory = [];
+      }
+    },
+    saveFileHistory: function () {
+      var entry = {
+        oldPath: this.oldPathHint || (this.oldFile ? this.oldFile.name : ''),
+        newPath: this.newPathHint || (this.newFile ? this.newFile.name : ''),
+        oldName: this.oldFile ? this.oldFile.name : '',
+        newName: this.newFile ? this.newFile.name : '',
+        primaryKeyColumn: this.primaryKeyColumn,
+        ignoreFields: this.ignoreFields,
+        time: new Date().toISOString()
+      };
+      if (!entry.oldName && !entry.newName) return;
+      var list = [entry];
+      for (var i = 0; i < this.fileHistory.length; i++) {
+        var h = this.fileHistory[i];
+        if (h.oldPath === entry.oldPath && h.newPath === entry.newPath) continue;
+        list.push(h);
+        if (list.length >= 12) break;
+      }
+      this.fileHistory = list;
+      localStorage.setItem('excelCompare.fileHistory', JSON.stringify(list));
+    },
+    applyHistory: function () {
+      if (this.historyIndex === null || this.historyIndex === '') return;
+      var h = this.fileHistory[this.historyIndex];
+      if (!h) return;
+      this.oldPathHint = h.oldPath || h.oldName || '';
+      this.newPathHint = h.newPath || h.newName || '';
+      this.primaryKeyColumn = h.primaryKeyColumn || '';
+      this.ignoreFields = h.ignoreFields || this.ignoreFields;
+      this.oldFile = null;
+      this.newFile = null;
+      this.upload();
+    },
+    historyLabel: function (h) {
+      return (h.oldPath || h.oldName || '?') + '  |  ' + (h.newPath || h.newName || '?');
+    },
+    selectionKey: function (row, field) {
+      return this.sheetIndex + '\u0001' + row.rowId + '\u0001' + field;
+    },
+    isCellSelected: function (row, field) {
+      return !!this.selectedCells[this.selectionKey(row, field)];
+    },
+    toggleCellSelection: function (row, field, event) {
+      var key = this.selectionKey(row, field);
+      this.$set(this.selectedCells, key, event.target.checked);
+    },
+    selectAllPageConflicts: function () {
+      var self = this;
+      this.displayRows.forEach(function (row) {
+        self.gridFields.forEach(function (field) {
+          if (self.isConflictCell(row, field)) {
+            self.$set(self.selectedCells, self.selectionKey(row, field), true);
+          }
+        });
+      });
+    },
+    clearSelection: function () {
+      this.selectedCells = {};
+    },
+    collectSelectedItems: function () {
+      var items = [];
+      var self = this;
+      Object.keys(this.selectedCells).forEach(function (key) {
+        if (!self.selectedCells[key]) return;
+        var parts = key.split('\u0001');
+        if (parts.length < 3) return;
+        items.push({ primaryKey: parts[1], field: parts[2] });
+      });
+      return items;
+    },
+    applyBatchSelected: function (side) {
+      var items = this.collectSelectedItems();
+      if (items.length === 0) {
+        this.$message.warning('请先勾选冲突单元格');
+        return;
+      }
+      this.runBatchMerge({ sheetIndex: this.sheetIndex, side: side, scope: 'selected', items: items });
+    },
+    applyBatchSheet: function (side) {
+      var self = this;
+      this.$confirm('将对当前 Sheet 全部冲突单元格应用「' + (side === 'left' ? '左' : '右') + '」侧，是否继续？', '批量处理', { type: 'warning' })
+        .then(function () {
+          self.runBatchMerge({ sheetIndex: self.sheetIndex, side: side, scope: 'sheet' });
+        })
+        .catch(function () {});
+    },
+    runBatchMerge: function (payload) {
+      this.loading = true;
+      fetch(this.apiUrl('/api/workspace/' + this.sessionId + '/decisions/batch'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      })
+        .then(this.checkResponse)
+        .then(function (data) {
+          this.workbookSummary = data.workbookSummary || this.workbookSummary;
+          this.$message.success('已处理 ' + (data.applied || 0) + ' 个冲突单元格');
+          this.clearSelection();
+          this.loadDiff(this.page);
+        }.bind(this))
+        .catch(this.showError)
+        .finally(function () { this.loading = false; }.bind(this));
+    }
+  }
+});
+</script>
+</body>
+</html>

@@ -43,8 +43,8 @@ public class ExcelComparator {
 
             if (rowA != null && rowB != null) {
                 RowDiff rowDiff = compareRow(key, rowA, rowB, config, compareStrategy);
+                result.getMatchedDiffs().put(key, rowDiff);
                 if (rowDiff.hasChanges()) {
-                    result.getMatchedDiffs().put(key, rowDiff);
                     modifiedRows++;
                     modifiedFields += rowDiff.getCellDiffs().size();
                     result.getAllCellDiffs().addAll(rowDiff.getCellDiffs());

@@ -93,13 +93,8 @@ class ExcelDiffIntegrationTest {
         assertTrue(Files.size(output) > 0);
 
         try (Workbook workbook = new XSSFWorkbook(Files.newInputStream(output))) {
-            assertEquals(3, workbook.getNumberOfSheets());
-            assertEquals("合并结果", workbook.getSheetName(0));
-            assertEquals("变更明细", workbook.getSheetName(1));
-            assertEquals("统计信息", workbook.getSheetName(2));
-
-            Sheet diffLog = workbook.getSheetAt(1);
-            assertTrue(diffLog.getLastRowNum() >= 3);
+            assertEquals(1, workbook.getNumberOfSheets());
+            assertEquals("data", workbook.getSheetName(0));
 
             boolean hasModified = false;
             for (CellDiff diff : result.getAllCellDiffs()) {
@@ -110,6 +105,57 @@ class ExcelDiffIntegrationTest {
             }
             assertTrue(hasModified);
         }
+    }
+
+    @Test
+    void compare_withoutPrimaryKey_matchesRowsByExcelRowNumber() throws IOException {
+        Path fileA = tempDir.resolve("no-key-a.xlsx");
+        Path fileB = tempDir.resolve("no-key-b.xlsx");
+
+        createWorkbook(fileA, new String[][]{
+                {"name", "amount", "status"},
+                {"Alice", "100", "ACTIVE"},
+                {"Bob", "200", "ACTIVE"}
+        });
+
+        createWorkbook(fileB, new String[][]{
+                {"name", "amount", "status"},
+                {"Alice", "150", "ACTIVE"},
+                {"Bob", "200", "INACTIVE"}
+        });
+
+        CompareConfig config = new CompareConfig();
+
+        DiffResult result = excelDiffService.compare(fileA, fileB, config);
+        assertEquals(0, result.getStatistics().getAddedRowCount());
+        assertEquals(0, result.getStatistics().getDeletedRowCount());
+        assertEquals(2, result.getStatistics().getModifiedRowCount());
+        assertEquals(2, result.getStatistics().getModifiedFieldCount());
+    }
+
+    @Test
+    void compare_withDifferentColumnOrder_matchesByHeaderName() throws IOException {
+        Path fileA = tempDir.resolve("ordered-a.xlsx");
+        Path fileB = tempDir.resolve("ordered-b.xlsx");
+
+        createWorkbook(fileA, new String[][]{
+                {"id", "name", "amount"},
+                {"1", "Alice", "100"},
+                {"2", "Bob", "200"}
+        });
+
+        createWorkbook(fileB, new String[][]{
+                {"amount", "id", "name"},
+                {"150", "1", "Alice"},
+                {"200", "2", "Bob"}
+        });
+
+        CompareConfig config = new CompareConfig();
+        config.setPrimaryKeyColumn("id");
+
+        DiffResult result = excelDiffService.compare(fileA, fileB, config);
+        assertEquals(1, result.getStatistics().getModifiedRowCount());
+        assertEquals(1, result.getStatistics().getModifiedFieldCount());
     }
 
     private void createWorkbook(Path path, String[][] rows) throws IOException {
